@@ -865,6 +865,11 @@ def _discover_accounts() -> dict[str, TelegramClient]:
     session_string = os.getenv("TELEGRAM_SESSION_STRING")
     session_name = os.getenv("TELEGRAM_SESSION_NAME")
 
+    qr_mode = _parse_bool_env(os.getenv("TELEGRAM_QR_LOGIN"), default=False)
+    from telegram_mcp import login as _login
+
+    saved_sessions = {canonical_account_label(k): v for k, v in _login.stored_sessions().items()}
+
     if "default" not in accounts:
         if session_pool:
             accounts["default"] = _build_client(
@@ -872,19 +877,19 @@ def _discover_accounts() -> dict[str, TelegramClient]:
             )
         elif session_string:
             accounts["default"] = _build_client(StringSession(session_string), "default")
+        elif session_name and qr_mode and "default" in saved_sessions:
+            # The image presets TELEGRAM_SESSION_NAME; a session saved by QR login wins.
+            pass
         elif session_name:
             accounts["default"] = _build_client(_resolve_session_path(session_name), "default")
-            if len(accounts) > 1:
+            if qr_mode or len(accounts) > 1:
                 # The Docker image and .env.example preset TELEGRAM_SESSION_NAME, so next to
                 # labelled accounts it often names a session nobody logged in to. The runner
                 # skips such a default account instead of refusing to start.
                 OPTIONAL_ACCOUNTS.add("default")
 
     # Sessions saved by a QR login done through the MCP tools (see login.py).
-    from telegram_mcp import login as _login
-
-    for label, value in _login.stored_sessions().items():
-        label = canonical_account_label(label)
+    for label, value in saved_sessions.items():
         if label not in accounts:
             accounts[label] = _build_client(StringSession(value), label)
             # A saved session may have been revoked since: skip it at startup
@@ -892,7 +897,7 @@ def _discover_accounts() -> dict[str, TelegramClient]:
             OPTIONAL_ACCOUNTS.add(label)
 
     if not accounts:
-        if _parse_bool_env(os.getenv("TELEGRAM_QR_LOGIN"), default=False):
+        if qr_mode:
             print(
                 "No Telegram session yet: serving without accounts. "
                 "Log in with the login_qr_start tool.",
