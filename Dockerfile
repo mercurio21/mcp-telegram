@@ -54,7 +54,7 @@ RUN apk add --no-cache ffmpeg
 
 # Create non-root user and setup directories
 RUN adduser --disabled-password --gecos "" appuser && \
-    mkdir -p /app/data/transcripts && \
+    mkdir -p /app/data/transcripts /app/data/sessions && \
     chown -R appuser:appuser /app
 
 USER appuser
@@ -63,6 +63,10 @@ USER appuser
 ENV TELEGRAM_API_ID="" \
     TELEGRAM_API_HASH="" \
     TELEGRAM_SESSION_NAME="telegram_mcp_session" \
-    TELEGRAM_SESSION_STRING=""
+    TELEGRAM_SESSION_STRING="" \
+    TELEGRAM_SESSION_DIR="/app/data/sessions"
+
+# QR-login sessions live here; mount a dedicated named volume (see docker-compose.yml).
+VOLUME /app/data/sessions
 
 CMD ["python", "main.py"]
