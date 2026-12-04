@@ -107,7 +107,9 @@ def test_get_client_without_accounts_points_at_login(monkeypatch):
 @pytest.mark.asyncio
 async def test_status_finishes_login_and_registers_account():
     c = _Client()
-    p = login.PendingLogin("ann", c, _QR(wait_result=SimpleNamespace(first_name="Ann", last_name="")))
+    p = login.PendingLogin(
+        "ann", c, _QR(wait_result=SimpleNamespace(first_name="Ann", last_name=""))
+    )
     p.start_waiting()
     login.remember(p)
     await asyncio.sleep(0)
