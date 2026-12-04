@@ -880,10 +880,29 @@ def _discover_accounts() -> dict[str, TelegramClient]:
                 # skips such a default account instead of refusing to start.
                 OPTIONAL_ACCOUNTS.add("default")
 
+    # Sessions saved by a QR login done through the MCP tools (see login.py).
+    from telegram_mcp import login as _login
+
+    for label, value in _login.stored_sessions().items():
+        label = canonical_account_label(label)
+        if label not in accounts:
+            accounts[label] = _build_client(StringSession(value), label)
+            # A saved session may have been revoked since: skip it at startup
+            # so the owner can log in again through the QR tools.
+            OPTIONAL_ACCOUNTS.add(label)
+
     if not accounts:
+        if _parse_bool_env(os.getenv("TELEGRAM_QR_LOGIN"), default=False):
+            print(
+                "No Telegram session yet: serving without accounts. "
+                "Log in with the login_qr_start tool.",
+                file=sys.stderr,
+            )
+            return accounts
         print(
             "Error: No Telegram session configured. "
-            "Set TELEGRAM_SESSION_STRING or TELEGRAM_SESSION_STRING_<LABEL> in .env",
+            "Set TELEGRAM_SESSION_STRING or TELEGRAM_SESSION_STRING_<LABEL> in .env, "
+            "or set TELEGRAM_QR_LOGIN=1 to log in with the login_qr_start tool.",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -896,6 +915,11 @@ clients: dict[str, TelegramClient] = _discover_accounts()
 
 def get_client(account: str = None) -> TelegramClient:
     """Resolve account label to TelegramClient."""
+    if not clients:
+        raise ValueError(
+            "No Telegram account is logged in. Call login_qr_start, scan the QR code in "
+            "Telegram (Settings -> Devices -> Link Desktop Device), then retry."
+        )
     if account is None:
         if len(clients) == 1:
             return next(iter(clients.values()))

@@ -329,6 +329,24 @@ uv run session_string_generator.py --qr
 uv run session_string_generator.py --phone
 ```
 
+#### Logging in through MCP (QR)
+
+Set `TELEGRAM_QR_LOGIN=1` to start without any session and log in from a connected
+client instead of a terminal. Three tools drive it:
+
+- `login_qr_start(account="default")` returns a QR image; the account owner scans it in
+  Telegram (Settings -> Devices -> Link Desktop Device).
+- `login_qr_status(account)` completes the login, or returns a fresh QR if it expired.
+- `login_qr_password(password, account)` is needed only when the account has two-step
+  verification.
+
+The session string is written to `TELEGRAM_SESSION_DIR` (default `data/sessions`, mode
+0600) and loaded on every start, so mount that directory as a volume. It is never
+returned by a tool or logged. A saved session that was revoked is skipped at startup
+instead of stopping the server. Anyone who can call these tools can log in an account
+on this server, so restrict who can reach it at the gateway.
+
+
 Without a flag, the generator keeps the interactive method prompt.
 
 ### 3. Configure Environment
