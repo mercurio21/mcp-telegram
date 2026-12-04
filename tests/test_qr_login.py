@@ -152,3 +152,22 @@ async def test_expired_qr_is_replaced_with_fresh_image():
 async def test_bad_label_rejected():
     out = await tools.login_qr_start("../x")
     assert "Account label" in out or "VALIDATION" in out or "error" in out.lower()
+
+
+def test_qr_mode_ignores_unlogged_preset_session_name(monkeypatch):
+    """The Docker image presets TELEGRAM_SESSION_NAME; in QR mode it must not block startup."""
+    for k in list(os.environ):
+        if k.startswith("TELEGRAM_SESSION_") and k != "TELEGRAM_SESSION_DIR":
+            monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("TELEGRAM_QR_LOGIN", "1")
+    monkeypatch.setenv("TELEGRAM_SESSION_NAME", "telegram_mcp_session")
+    monkeypatch.setattr(runtime, "OPTIONAL_ACCOUNTS", set())
+    monkeypatch.setattr(
+        runtime, "_build_client", lambda session, label: SimpleNamespace(s=session)
+    )
+    accounts = runtime._discover_accounts()
+    assert "default" in runtime.OPTIONAL_ACCOUNTS
+    login.save_session("default", "saved")
+    monkeypatch.setattr(runtime, "StringSession", lambda v: f"S:{v}")
+    accounts = runtime._discover_accounts()
+    assert accounts["default"].s == "S:saved"
