@@ -33,4 +33,11 @@ services:
       # Host directory must be readable/writable by uid 1000 (appuser):
       #   mkdir -p ./transcript_cache && chown 1000:1000 ./transcript_cache
       - ./transcript_cache:/app/data/transcripts
+      # Telegram sessions saved by the QR login tools: a dedicated named volume,
+      # separate from the transcript cache. A session is full access to the account,
+      # so back it up and restrict it separately.
+      - telegram_sessions:/app/data/sessions
     restart: unless-stopped
+
+volumes:
+  telegram_sessions:

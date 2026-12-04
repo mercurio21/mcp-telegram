@@ -278,9 +278,9 @@ async def _connect_or_skip(label, client) -> None:
             pass
         clients.pop(label, None)
         print(
-            f"Skipping account '{label}': TELEGRAM_SESSION_NAME names a session that is not "
-            "logged in, and labelled accounts are configured. Unset TELEGRAM_SESSION_NAME "
-            "or log that session in to use it as the default account.",
+            f"Skipping account '{label}': its session is not logged in (a preset "
+            "TELEGRAM_SESSION_NAME next to labelled accounts, or a saved QR session that "
+            "was revoked). Log it in again, e.g. with the login_qr_start tool.",
             file=sys.stderr,
         )
 

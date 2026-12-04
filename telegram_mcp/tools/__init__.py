@@ -1,6 +1,7 @@
 """Import tool modules so their MCP decorators register with the shared server."""
 
 from telegram_mcp.tools.accounts import *
+from telegram_mcp.tools.login import *
 from telegram_mcp.tools.contacts import *
 from telegram_mcp.tools.chats import *
 from telegram_mcp.tools.messages import *
