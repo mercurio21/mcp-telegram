@@ -259,8 +259,11 @@ def patch_fastmcp_streamable_http() -> None:
         def wrapped_streamable_http_app(self: Any, *args: Any, **kwargs: Any) -> Any:
             from telegram_mcp.transport.event_http import with_events
 
+            from telegram_mcp.session_header import SessionHeaderMiddleware, header_name
+
             app = original_streamable_http_app(self, *args, **kwargs)
-            return ProtocolNegotiationMiddleware(with_events(app, self), self)
+            app = ProtocolNegotiationMiddleware(with_events(app, self), self)
+            return SessionHeaderMiddleware(app, header_name()) if header_name() else app
 
         original_sse_app = FastMCP.sse_app
 
@@ -295,7 +298,9 @@ def create_streamable_http_app(mcp_instance: Any) -> Any:
 
     app = mcp_instance.streamable_http_app()
     # If not already wrapped via monkeypatch
-    if not isinstance(app, ProtocolNegotiationMiddleware):
+    from telegram_mcp.session_header import SessionHeaderMiddleware
+
+    if not isinstance(app, (ProtocolNegotiationMiddleware, SessionHeaderMiddleware)):
         app = ProtocolNegotiationMiddleware(app, mcp_instance)
     return app
 

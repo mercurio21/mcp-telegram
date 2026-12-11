@@ -1,5 +1,6 @@
 """QR login MCP tools: log a Telegram account in from the running server."""
 
+import os
 import re
 
 from telethon import TelegramClient, errors
@@ -138,5 +139,10 @@ async def login_qr_password(password: str, account: str = "default") -> str:
     except Exception as e:
         return log_and_format_error("login_qr_password", e, account=account)
 
+
+if os.getenv("TELEGRAM_SESSION_HEADER", "").strip():
+    # The gateway holds the sessions; a session saved here would never be used.
+    for _name in ("login_qr_start", "login_qr_status", "login_qr_password"):
+        mcp.remove_tool(_name)
 
 __all__ = ["login_qr_start", "login_qr_status", "login_qr_password"]
