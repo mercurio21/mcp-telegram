@@ -346,6 +346,26 @@ returned by a tool or logged. A saved session that was revoked is skipped at sta
 instead of stopping the server. Anyone who can call these tools can log in an account
 on this server, so restrict who can reach it at the gateway.
 
+#### Sessions held by the gateway (one server for many users)
+
+When an MCP gateway stores each user's session (bring-your-own-key) and injects it
+into every request, the server needs no session of its own:
+
+- `TELEGRAM_SESSION_HEADER=X-Telegram-Session` – each request is served by the account
+  whose session string is in that header. Clients are cached by a hash of the session
+  and disconnected after `TELEGRAM_SESSION_IDLE_SECONDS` (default 1800) without use.
+  A request without the header gets "connect Telegram through the gateway"; the
+  `login_qr_*` tools are not registered in this mode. Run one replica: the same session
+  used from two places at once can be revoked by Telegram (`AUTH_KEY_DUPLICATED`).
+- `TELEGRAM_LOGIN_ROUTER_URL=https://<gateway public URL>` – serves a login page at
+  `TELEGRAM_LOGIN_PATH` (default `/telegram/login`). The gateway's connect page links
+  to `<page>?ticket=...&server_id=...`; the page shows a self-refreshing QR code, asks
+  for the two-step password when needed, and then the server posts the session to
+  `<gateway>/v1/mcp/oauth/authorize` with the same ticket (form field
+  `field:<TELEGRAM_SESSION_HEADER>`). The session never reaches the browser, and the
+  server keeps nothing after the hand-over. Use the gateway's public address so the
+  server need not share a host or network with it.
+
 
 Without a flag, the generator keeps the interactive method prompt.
 

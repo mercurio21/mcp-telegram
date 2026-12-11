@@ -866,6 +866,9 @@ def _discover_accounts() -> dict[str, TelegramClient]:
     session_name = os.getenv("TELEGRAM_SESSION_NAME")
 
     qr_mode = _parse_bool_env(os.getenv("TELEGRAM_QR_LOGIN"), default=False)
+    if os.getenv("TELEGRAM_SESSION_HEADER", "").strip():
+        # Sessions come with each request from the gateway; the server holds none.
+        return accounts
     from telegram_mcp import login as _login
 
     saved_sessions = {canonical_account_label(k): v for k, v in _login.stored_sessions().items()}
@@ -918,8 +921,30 @@ def _discover_accounts() -> dict[str, TelegramClient]:
 clients: dict[str, TelegramClient] = _discover_accounts()
 
 
+class SessionNotConnected(ValueError):
+    """The caller has no usable session; the text tells the agent how to connect."""
+
+
+def _request_client():
+    """Client the session-header middleware attached to the current HTTP request, if any."""
+    from mcp.server.lowlevel.server import request_ctx
+
+    try:
+        request = request_ctx.get().request
+    except LookupError:
+        return None
+    state = getattr(request, "scope", {}).get("state") or {}
+    return state.get("telegram_client")
+
+
 def get_client(account: str = None) -> TelegramClient:
     """Resolve account label to TelegramClient."""
+    request_client = _request_client()
+    if request_client is not None:
+        # TELEGRAM_SESSION_HEADER mode: the caller's own session (see session_header.py).
+        if isinstance(request_client, str):
+            raise SessionNotConnected(request_client)
+        return request_client
     if not clients:
         raise ValueError(
             "No Telegram account is logged in. Call login_qr_start, scan the QR code in "
@@ -1856,6 +1881,8 @@ def log_and_format_error(
     # verbatim and never log the user's nickname at ERROR level.
     if isinstance(error, AliasNeedsUser):
         return error.payload
+    if isinstance(error, SessionNotConnected):
+        return str(error)
     if isinstance(error, ChatAccessDeniedError) and not user_message:
         user_message = (
             "Access to chat is restricted by privacy policy (TELEGRAM_BLOCKED_CHAT_IDS)."
