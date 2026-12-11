@@ -1054,30 +1054,59 @@ async def _find_gif(cl, account: Optional[str], gif_id: int):
     annotations=ToolAnnotations(title="Get Gif Search", openWorldHint=True, readOnlyHint=True)
 )
 @with_account(readonly=True)
-async def get_gif_search(query: str, limit: int = 10, account: Optional[str] = None) -> str:
+async def get_gif_search(
+    query: str, limit: int = 10, source: str = "catalog", account: Optional[str] = None
+) -> str:
     """
-    Search for GIFs by query. Returns a list of Telegram document IDs (not file paths).
+    Find GIFs (animations, reaction GIFs, memes) for a chat message or a channel post.
+    Returns a JSON list of Telegram document IDs to pass to send_gif; these are not files.
+
+    source="catalog" (default) searches Telegram's public GIF catalogue, the same
+    results as typing "@gif <query>" in any Telegram app. source="chats" searches
+    only GIFs that were already sent in this account's own chats.
+
+    Write the query in the language of the audience: Russian queries return
+    Russian-language memes and reactions. The Russian catalogue is small, so a long
+    or compound query often finds nothing or something off-topic; retry with one
+    simple word for the idea ("робот", "радость", "facepalm") before giving up.
+    Results vary in quality: offer the user several, not just the first one.
+
+    To look at a GIF before posting it, send it to Saved Messages
+    (send_gif chat_id="me"), then download_media that message and view a frame.
 
     Args:
-        query: Search term for GIFs.
+        query: What the GIF should show, e.g. "котик", "робот думает".
         limit: Max number of GIFs to return.
+        source: "catalog" (public @gif search) or "chats" (this account's chats).
     """
     try:
         cl = get_client(account)
         await ensure_connected(cl)
-        messages = await cl.get_messages(
-            None, limit=max(limit, 0), search=query, filter=types.InputMessagesFilterGif()
-        )
+        if source == "chats":
+            messages = await cl.get_messages(
+                None, limit=max(limit, 0), search=query, filter=types.InputMessagesFilterGif()
+            )
+            documents = [getattr(msg.media, "document", None) for msg in messages]
+        else:
+            found = await cl(
+                functions.messages.GetInlineBotResultsRequest(
+                    bot=await cl.get_input_entity("gif"),
+                    peer=types.InputPeerSelf(),
+                    query=query,
+                    offset="",
+                )
+            )
+            documents = [getattr(r, "document", None) for r in found.results][: max(limit, 0)]
         gif_ids = [
-            _remember_gif(account, msg.media.document)
-            for msg in messages
-            if isinstance(getattr(getattr(msg.media, "document", None), "id", None), int)
+            _remember_gif(account, document)
+            for document in documents
+            if isinstance(getattr(document, "id", None), int)
         ]
         if not gif_ids:
             return "[]"
         return json.dumps(gif_ids, indent=2, default=json_serializer, ensure_ascii=False)
     except Exception as e:
-        return log_and_format_error("get_gif_search", e, query=query, limit=limit)
+        return log_and_format_error("get_gif_search", e, query=query, limit=limit, source=source)
 
 
 @mcp.tool(annotations=ToolAnnotations(title="Send Gif", openWorldHint=True, destructiveHint=True))
@@ -1092,7 +1121,8 @@ async def send_gif(
     silent: bool = False,
 ) -> str:
     """
-    Send a GIF to a chat by Telegram GIF document ID (not a file path).
+    Send a GIF (animation) to a chat, channel or topic by its Telegram document ID
+    (not a file path). Find IDs with get_gif_search; GIFs saved in the account also work.
     On success, the status line is followed by MessageIDs with the sent message's ID
     (null when Telegram's answer does not name it).
 

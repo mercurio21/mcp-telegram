@@ -54,6 +54,22 @@ class GifServer(TelegramClient):
             ]
             page = remaining[: max(request.limit, 0)]
             return types.messages.Messages(messages=page, topics=[], chats=[], users=[FRIEND])
+        if isinstance(request, functions.messages.GetInlineBotResultsRequest):
+            # What @gif answers: media results carrying the GIF documents.
+            return types.messages.BotResults(
+                query_id=1,
+                results=[
+                    types.BotInlineMediaResult(
+                        id=str(i),
+                        type="gif",
+                        send_message=types.BotInlineMessageMediaAuto(message=""),
+                        document=gif_document(GIF_ID + 10 + i),
+                    )
+                    for i in range(3)
+                ],
+                cache_time=0,
+                users=[],
+            )
         if isinstance(request, functions.messages.GetSavedGifsRequest):
             return types.messages.SavedGifs(hash=1, gifs=self.saved)
         if isinstance(request, functions.messages.SendMediaRequest):
@@ -95,7 +111,7 @@ def server(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_gif_search_returns_ids_that_send_gif_accepts(server):
-    result = json.loads(await media.get_gif_search(query="cat", limit=2))
+    result = json.loads(await media.get_gif_search(query="cat", limit=2, source="chats"))
 
     assert result == [GIF_ID, GIF_ID + 1]
     searches = [
@@ -109,8 +125,31 @@ async def test_gif_search_returns_ids_that_send_gif_accepts(server):
 
 
 @pytest.mark.asyncio
+async def test_gif_search_uses_the_public_gif_catalogue_by_default(server, monkeypatch):
+    real = server.get_input_entity
+
+    async def gif_bot(name):
+        if name == "gif":
+            return types.InputPeerUser(user_id=140267078, access_hash=1)
+        return await real(name)
+
+    monkeypatch.setattr(server, "get_input_entity", gif_bot)
+
+    result = json.loads(await media.get_gif_search(query="котик", limit=2))
+
+    assert result == [GIF_ID + 10, GIF_ID + 11]
+    (inline,) = [
+        r for r in server.requests if isinstance(r, functions.messages.GetInlineBotResultsRequest)
+    ]
+    assert inline.query == "котик"
+    assert await media.send_gif(chat_id=101, gif_id=GIF_ID + 11) == (
+        f"GIF sent to chat 101.\nMessageIDs: [{SENT_ID}]"
+    )
+
+
+@pytest.mark.asyncio
 async def test_send_gif_sends_a_gif_found_by_the_search(server):
-    await media.get_gif_search(query="cat")
+    await media.get_gif_search(query="cat", source="chats")
 
     result = await media.send_gif(chat_id=101, gif_id=GIF_ID, silent=True)
 
