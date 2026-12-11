@@ -147,7 +147,9 @@ step();setInterval(()=>{if(pw.hidden)step();},3000);</script></body></html>"""
 def _page(request: Request) -> HTMLResponse:
     params = {k: request.query_params.get(k, "") for k in ("ticket", "server_id")}
     # json.dumps + escaping "<" keeps the values inert inside the script tag.
-    body = _PAGE.replace("__PARAMS__", json.dumps(params).replace("<", "\\u003c"))
+    body = _PAGE.replace(
+        "__PARAMS__", json.dumps(params, ensure_ascii=False).replace("<", "\\u003c")
+    )
     return HTMLResponse(
         body, headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
     )
