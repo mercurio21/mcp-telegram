@@ -81,6 +81,20 @@ def test_unauthorized_session_is_rejected(monkeypatch):
     assert asyncio.run(session_header.acquire("x")) == session_header.BAD_SESSION
 
 
+def test_password_hint_is_fetched_once(monkeypatch):
+    calls = []
+
+    class Client:
+        async def __call__(self, request):
+            calls.append(request)
+            return SimpleNamespace(hint="my cat")
+
+    login = SimpleNamespace(client=Client())
+    assert asyncio.run(login_page._hint(login)) == "my cat"
+    assert asyncio.run(login_page._hint(login)) == "my cat"
+    assert len(calls) == 1
+
+
 def test_page_needs_a_gateway_ticket():
     result = asyncio.run(login_page._step("not-a-ticket", "srv"))
     assert result["state"] == "failed"
