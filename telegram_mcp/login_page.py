@@ -17,7 +17,7 @@ import time
 import httpx
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse
-from telethon import TelegramClient, errors
+from telethon import TelegramClient, errors, functions
 from telethon.sessions import StringSession
 
 from telegram_mcp import login as _login
@@ -80,6 +80,16 @@ async def _hand_over(key: str, ticket: str, server_id: str) -> dict:
     }
 
 
+async def _hint(login) -> str:
+    """The account's own password hint, shown in the field like Telegram apps do."""
+    if not hasattr(login, "hint"):
+        try:
+            login.hint = (await login.client(functions.account.GetPasswordRequest())).hint or ""
+        except Exception:  # noqa: BLE001 - the hint is cosmetic
+            login.hint = ""
+    return login.hint
+
+
 async def _step(ticket: str, server_id: str, password: str = "") -> dict:
     if not ticket.startswith(TICKET_PREFIX) or not server_id:
         return {
@@ -108,12 +118,16 @@ async def _step(ticket: str, server_id: str, password: str = "") -> dict:
         try:
             await login.client.sign_in(password=password)
         except errors.PasswordHashInvalidError:
-            return {"state": "password_needed", "message": "Wrong password, try again."}
+            return {
+                "state": "password_needed",
+                "message": "Wrong password, try again.",
+                "hint": await _hint(login),
+            }
         login.state = "done"
     if login.state == "done":
         return await _hand_over(key, ticket, server_id)
     if login.state == "password_needed":
-        return {"state": "password_needed"}
+        return {"state": "password_needed", "hint": await _hint(login)}
     if login.state == "failed":
         await _drop(key)
         return {"state": "failed", "message": "Login failed. Reload the page to try again."}
@@ -137,6 +151,7 @@ let busy=false,over=false;
 async function step(password){if(busy||over)return;busy=true;try{const r=await fetch(location.pathname+'/step',
 {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...p,password:password||''})});
 const s=await r.json();if(s.qr)qr.src=s.qr;if(s.state==='password_needed'){qr.hidden=true;pw.hidden=false;
+if(s.hint)document.getElementById('password').placeholder=s.hint;
 msg.textContent=s.message||'This account has two-step verification. Enter its password.';}
 if(s.state==='done'||s.state==='failed'){over=true;qr.hidden=true;pw.hidden=true;msg.textContent=s.message;}}
 finally{busy=false;}}
