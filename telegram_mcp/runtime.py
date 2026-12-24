@@ -937,6 +937,34 @@ def _request_client():
     return state.get("telegram_client")
 
 
+def request_session_key() -> Optional[str]:
+    """Key of the session the current HTTP request carries (TELEGRAM_SESSION_HEADER mode)."""
+    from mcp.server.lowlevel.server import request_ctx
+
+    try:
+        request = request_ctx.get().request
+    except LookupError:
+        return None
+    state = getattr(request, "scope", {}).get("state") or {}
+    return state.get("telegram_session_key")
+
+
+def server_roots() -> List[Path]:
+    """Server allowed roots usable by the current caller.
+
+    In TELEGRAM_SESSION_HEADER mode one server holds the files of many users, so each
+    session gets only its own directory under the first root, and a request without a
+    working session gets none.
+    """
+    from telegram_mcp.session_header import header_name, session_root
+
+    roots = list(SERVER_ALLOWED_ROOTS)
+    if not header_name() or not roots:
+        return roots
+    key = request_session_key()
+    return [session_root(roots[0], key)] if key else []
+
+
 def get_client(account: str = None) -> TelegramClient:
     """Resolve account label to TelegramClient."""
     request_client = _request_client()
@@ -3206,7 +3234,14 @@ def _roots_request_timeout(value: Optional[str] = None) -> Optional[float]:
 async def _get_effective_allowed_roots_with_status(
     ctx: Optional[Context],
 ) -> tuple[List[Path], str]:
-    fallback_roots = list(SERVER_ALLOWED_ROOTS)
+    from telegram_mcp.session_header import header_name
+
+    fallback_roots = server_roots()
+    if header_name():
+        # Shared by many users: roots named by a client must never widen its access.
+        if fallback_roots:
+            return fallback_roots, ROOTS_STATUS_SERVER_ONLY
+        return [], ROOTS_STATUS_NOT_CONFIGURED
     if ctx is None:
         if fallback_roots:
             return fallback_roots, ROOTS_STATUS_READY

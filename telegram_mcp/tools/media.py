@@ -1850,7 +1850,13 @@ async def prepare_upload(filename: str) -> str:
     Args:
         filename: Name the file is stored and sent under, e.g. "report.pdf".
     """
-    slot = media_links.upload_slot(filename, _first_server_root())
+    request_client = _runtime._request_client()
+    if isinstance(request_client, str):
+        return request_client
+    roots = _runtime.server_roots()
+    slot = media_links.upload_slot(
+        filename, roots[0] if roots else None, base=_first_server_root()
+    )
     if slot is None:
         return (
             "prepare_upload needs TELEGRAM_MEDIA_BASE_URL, a server allowed root "

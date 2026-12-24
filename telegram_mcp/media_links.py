@@ -168,10 +168,48 @@ def sweep_expired_uploads(root: Path, now: Optional[float] = None) -> None:
         _clean_slot(slot)
 
 
+def sweep_expired_files(sessions: Path, now: Optional[float] = None) -> None:
+    """Delete session files untouched for two URL lifetimes, and the directories they leave.
+
+    A session's directory and its direct children (uploads, downloads) stay: a tool may be
+    about to write there.
+    """
+    cutoff = _now(now) - 2 * URL_TTL_SECONDS
+    if _is_link(sessions):
+        return
+    for current, _dirs, files in os.walk(sessions, topdown=False):
+        directory = Path(current)
+        try:
+            # Read before unlinking, which refreshes it.
+            stale_dir = directory.stat().st_mtime < cutoff
+        except OSError:
+            continue
+        for name in files:
+            entry = directory / name
+            try:
+                if entry.lstat().st_mtime < cutoff:
+                    entry.unlink()
+            except FileNotFoundError:
+                continue
+            except OSError as e:
+                logger.warning("Failed to remove expired file %s: %s", entry, e)
+        if stale_dir and len(directory.relative_to(sessions).parts) > 2:
+            try:
+                directory.rmdir()
+            except OSError:
+                pass  # not empty
+
+
 def upload_slot(
-    filename: str, root: Optional[Path], now: Optional[float] = None
+    filename: str,
+    root: Optional[Path],
+    now: Optional[float] = None,
+    base: Optional[Path] = None,
 ) -> Optional[dict]:
-    """{url, file_path} for one upload under root, or None without a base URL, root or name."""
+    """{url, file_path} for one upload under root, or None without a base URL, root or name.
+
+    base is the root the upload route serves, when root is a session's directory inside it.
+    """
     if not isinstance(filename, str):
         return None
     name = Path(filename.replace("\\", "/")).name.strip()
@@ -183,10 +221,12 @@ def upload_slot(
     ):
         return None
     sweep_expired_uploads(root, now)
-    rel = f"{secrets.token_hex(16)}/{name}"
+    root = root.resolve()
+    target = root / UPLOAD_SUBDIR / secrets.token_hex(16) / name
+    rel = target.relative_to(base.resolve() if base is not None else root).as_posix()
     return {
         "url": _signed("upload", UPLOAD_ROUTE_PREFIX, rel, now),
-        "file_path": str(root.resolve() / UPLOAD_SUBDIR / rel),
+        "file_path": str(target),
     }
 
 
@@ -197,9 +237,9 @@ def resolve_upload(
     if root is None or "\x00" in rel_path or not _verified("upload", rel_path, expires, sig, now):
         return None
     try:
-        uploads = (root / UPLOAD_SUBDIR).resolve()
-        target = (uploads / rel_path).resolve()
-        if not target.is_relative_to(uploads) or target.exists():
+        root = root.resolve()
+        target = (root / rel_path).resolve()
+        if not target.is_relative_to(root) or target.exists():
             return None
     except (OSError, RuntimeError, ValueError):
         return None

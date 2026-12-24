@@ -925,6 +925,12 @@ one upload. Uploads land in `<first_root>/uploads/` and are deleted two hours
 later. Client MCP Roots name the client's own disk, so such a deployment
 usually also sets `TELEGRAM_SERVER_ROOTS_ONLY=1`.
 
+With `TELEGRAM_SESSION_HEADER` (one server for many users) each session reads and
+writes only `<first_root>/sessions/<hash of the session>/`, client MCP Roots are
+ignored, and files there are deleted about two hours after they were written. The
+URLs then start with `<base>/upload/sessions/` and `<base>/media/sessions/`: route
+these two prefixes to the server.
+
 Run with allowed roots via environment variable:
 
 ```bash
