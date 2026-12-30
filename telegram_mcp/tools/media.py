@@ -879,6 +879,100 @@ async def send_voice(
 
 
 @mcp.tool(
+    annotations=ToolAnnotations(title="Send Story", openWorldHint=True, destructiveHint=True)
+)
+@with_account(readonly=False)
+@flood_category("send")
+async def send_story(
+    file_path: str,
+    caption: Optional[str] = None,
+    audience: str = "everyone",
+    period_hours: int = 24,
+    check_only: bool = False,
+    ctx: Optional[Context] = None,
+    account: Optional[str] = None,
+) -> str:
+    """
+    Publish a photo or video story on your own profile. Returns JSON with story_id.
+
+    Telegram recommends 9:16 video, 720x1280, H.265 MP4, up to 60 seconds and 30 MB.
+
+    Args:
+        file_path: Absolute or relative path under allowed roots (.mp4, .jpg, .jpeg, .png).
+        caption: Optional plain-text caption.
+        audience: Who sees the story: 'everyone', 'contacts' or 'close_friends'.
+        period_hours: Lifetime: 24, or 6, 12, 48 with Telegram Premium.
+        check_only: Validate the file and ask Telegram whether this account may post
+            a story now, without publishing anything.
+    """
+    try:
+        rules = {
+            "everyone": types.InputPrivacyValueAllowAll,
+            "contacts": types.InputPrivacyValueAllowContacts,
+            "close_friends": types.InputPrivacyValueAllowCloseFriends,
+        }
+        if audience not in rules:
+            return "audience must be 'everyone', 'contacts' or 'close_friends'."
+        if period_hours not in (6, 12, 24, 48):
+            return "period_hours must be 6, 12, 24 or 48."
+        cl = get_client(account)
+        await ensure_connected(cl)
+        safe_path, path_error = await _resolve_readable_file_path(
+            raw_path=file_path, ctx=ctx, tool_name="send_story"
+        )
+        if path_error:
+            return path_error
+
+        is_video = safe_path.suffix.lower() == ".mp4"
+        attributes = []
+        if is_video:
+            info = await video_tools.probe(str(safe_path))
+            if not (info.has_video and info.duration and info.width and info.height):
+                return "Could not read the video's duration and size."
+            if info.duration > 60:
+                return "A story video can be at most 60 seconds long."
+            attributes = [
+                types.DocumentAttributeVideo(
+                    duration=info.duration,
+                    w=info.width,
+                    h=info.height,
+                    supports_streaming=True,
+                )
+            ]
+
+        peer = types.InputPeerSelf()
+        allowed = await cl(functions.stories.CanSendStoryRequest(peer=peer))
+        if check_only:
+            remains = getattr(allowed, "count_remains", None)
+            return json.dumps({"can_send": True, "count_remains": remains}, ensure_ascii=False)
+
+        handle = await cl.upload_file(str(safe_path))
+        if is_video:
+            story_media = types.InputMediaUploadedDocument(
+                file=handle, mime_type="video/mp4", attributes=attributes
+            )
+        else:
+            story_media = types.InputMediaUploadedPhoto(file=handle)
+        updates = await cl(
+            functions.stories.SendStoryRequest(
+                peer=peer,
+                media=story_media,
+                privacy_rules=[rules[audience]()],
+                caption=caption,
+                entities=[] if caption else None,
+                period=period_hours * 3600,
+            )
+        )
+        story_id = next(
+            (u.id for u in getattr(updates, "updates", []) if isinstance(u, types.UpdateStoryID)),
+            None,
+        )
+        return json.dumps({"published": True, "story_id": story_id}, ensure_ascii=False)
+    except Exception as e:
+        return log_and_format_error("send_story", e, file_path=file_path, audience=audience)
+
+
+@mcp.tool(
     annotations=ToolAnnotations(title="Upload File", openWorldHint=True, destructiveHint=True)
 )
 @with_account(readonly=False)
@@ -1820,6 +1914,7 @@ __all__ = [
     "open_photo",
     "get_photo_sheet",
     "send_voice",
+    "send_story",
     "upload_file",
     "get_media_info",
     "get_sticker_sets",
@@ -1844,7 +1939,7 @@ async def prepare_upload(filename: str) -> str:
     For a client on another machine (http transport with TELEGRAM_MEDIA_BASE_URL
     and a server allowed root configured). PUT the file's bytes to url, e.g.
     `curl --fail -T ./report.pdf "<url>"`, then pass file_path to send_file,
-    send_album, send_voice or send_sticker. The url accepts one upload and
+    send_album, send_voice, send_sticker or send_story. The url accepts one upload and
     expires after an hour or when the server restarts.
 
     Args:
