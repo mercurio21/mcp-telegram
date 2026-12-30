@@ -1479,6 +1479,7 @@ DISALLOWED_PATH_PATTERNS = ("*", "?", "[", "]", "{", "}", "~", "\x00")
 _DEFAULT_EXTENSION_ALLOWLISTS: dict[str, set[str]] = {
     "send_voice": {".ogg", ".opus"},
     "send_sticker": {".webp"},
+    "send_story": {".mp4", ".jpg", ".jpeg", ".png"},
     "set_profile_photo": {".jpg", ".jpeg", ".png", ".webp"},
     "edit_chat_photo": {".jpg", ".jpeg", ".png", ".webp"},
     "preview_custom_emoji": {".webp", ".png", ".jpg", ".jpeg", ".tgs", ".webm"},
@@ -1496,6 +1497,7 @@ MAX_FILE_BYTES: dict[str, int] = {
     "upload_file": 200 * 1024 * 1024,
     "send_voice": 100 * 1024 * 1024,
     "send_sticker": 10 * 1024 * 1024,
+    "send_story": 30 * 1024 * 1024,
     "set_profile_photo": 50 * 1024 * 1024,
     "edit_chat_photo": 50 * 1024 * 1024,
     "preview_custom_emoji": 20 * 1024 * 1024,

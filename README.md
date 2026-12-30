@@ -126,7 +126,7 @@ Without a state file the count lives in memory and restarts from zero with the s
 When a reference is unknown, resembles one contact, matches several, or points at a contact that no longer resolves, tools send nothing and return a structured instruction telling the agent exactly what to ask you, to save the answer with `set_contact_alias`, and to retry once. `list_contact_aliases` shows one row per person with all their aliases (use it to spot a wrong memory), `delete_contact_alias` forgets one, and repointing an alias at someone else requires `replace=True`. The save path itself refuses a target it would have to guess at: contacts are saved by @username, phone, numeric ID, or an alias already confirmed for them.
 
 Aliases live in `${XDG_STATE_HOME:-~/.local/state}/telegram-mcp/aliases.json` (owner-only, written atomically); `TELEGRAM_ALIASES_FILE` overrides the path, and a pre-existing `aliases.json` next to the code is still read as a fallback.
-- **Media:** send files, download media, upload files, send voice notes, stickers, GIFs, inspect message media, transcribe voice messages/video notes, and look at videos (see below).
+- **Media:** publish profile stories (`send_story`), send files, download media, upload files, send voice notes, stickers, GIFs, inspect message media, transcribe voice messages/video notes, and look at videos (see below).
 
 ### Voice transcription
 
@@ -917,7 +917,7 @@ proxy) and configure a server allowed root:
 - `prepare_upload(filename)` returns a `url` and a `file_path`. PUT the file to
   the url (`curl --fail -T ./report.pdf "<url>"`; streamed to disk, up to the
   `send_file` size limit), then pass `file_path` to `send_file`, `send_album`,
-  `send_voice` or `send_sticker`.
+  `send_voice`, `send_sticker` or `send_story`.
 
 Both URLs carry an HMAC signature and stay inside the first server allowed root.
 Each expires after an hour or when the server restarts, and an upload URL takes
