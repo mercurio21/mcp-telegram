@@ -13,6 +13,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # =============================================================================
 FROM base AS builder
 
+# cryptg has no musl wheel for this Python, so it is compiled here
+RUN apk add --no-cache cargo gcc musl-dev
+
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir --prefix=/install -r requirements.txt
@@ -50,7 +53,10 @@ COPY main.py sanitize.py ./
 COPY telegram_mcp ./telegram_mcp
 
 # ffmpeg/ffprobe for view_video (frames and the sound track of videos)
-RUN apk add --no-cache ffmpeg
+RUN apk add --no-cache ffmpeg libgcc
+
+# Fail the build if Telethon would fall back to pure-Python AES
+RUN python -c "import cryptg"
 
 # Create non-root user and setup directories
 RUN adduser --disabled-password --gecos "" appuser && \
