@@ -23,6 +23,8 @@ classifiers = [
 ]
 requires-python = ">=3.10"
 dependencies = [
+    # Native AES for Telethon: pure Python needs ~1.5 s per 128 KB uploaded.
+    "cryptg>=0.5.0",
     "dotenv>=0.9.9",
     "httpx>=0.28.1",
     "mcp[cli]>=1.30.0,<2",
